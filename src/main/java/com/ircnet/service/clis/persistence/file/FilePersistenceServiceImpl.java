@@ -1,7 +1,8 @@
 package com.ircnet.service.clis.persistence.file;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.ircnet.service.clis.ChannelData;
 import com.ircnet.service.clis.ClisProperties;
 import com.ircnet.service.clis.persistence.PersistenceService;
@@ -11,7 +12,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -23,9 +23,6 @@ import java.util.stream.Collectors;
 @Component
 @Slf4j
 public class FilePersistenceServiceImpl implements PersistenceService {
-//  @Value("${persistence.file}")
-//  private String fileName;
-
   private final Map<String, ChannelData> channelMap;
   private final ChannelService channelService;
   private final ObjectMapper objectMapper;
@@ -33,16 +30,18 @@ public class FilePersistenceServiceImpl implements PersistenceService {
 
   public FilePersistenceServiceImpl(@Qualifier("channelMap") Map<String, ChannelData> channelMap,
                                     ChannelService channelService,
-                                    ObjectMapper objectMapper,
-                                    ClisProperties properties) {
+                                    ClisProperties properties,
+                                    ObjectMapper objectMapper) {
     this.channelMap = channelMap;
     this.channelService = channelService;
-    this.objectMapper = objectMapper;
     this.properties = properties;
+    this.objectMapper = objectMapper.rebuild()
+        .addMixIn(ChannelData.class, ChannelDataMixin.class)
+        .build();
   }
 
   /**
-   * Saves channels..
+   * Saves channels.
    */
   @Override
   public void saveChannels() {
@@ -55,19 +54,17 @@ public class FilePersistenceServiceImpl implements PersistenceService {
 
     Collection<ChannelData> channels = channelMap.values()
             .stream().filter(e -> !channelService.isObsoleteChannel(e))
-//        .stream().filter(e -> e.getModes().indexOf('s') == -1 && e.getModes().indexOf('p') == -1)
         .collect(Collectors.toList());
 
     File file = new File(fileName);
 
     try {
-      objectMapper.addMixIn(ChannelData.class, ChannelDataMixin.class).writeValue(file, channels);
+      objectMapper.writeValue(file, channels);
+      log.info("Saved {} channels to {}", channels.size(), fileName);
     }
-    catch (IOException e) {
+    catch (JacksonException e) {
       log.error("Failed to save channels", e);
     }
-
-    log.info("Saved {} channels to {}", channels.size(), fileName);
   }
 
   /**
@@ -86,9 +83,9 @@ public class FilePersistenceServiceImpl implements PersistenceService {
     File file = new File(fileName);
 
     try {
-      channels = objectMapper.readValue(file, new TypeReference<>() {
-      });
-    } catch (IOException e) {
+      channels = objectMapper.readValue(file, new TypeReference<>() {});
+    }
+    catch (JacksonException e) {
       log.info("No channels could be loaded from {}", fileName);
       return;
     }
