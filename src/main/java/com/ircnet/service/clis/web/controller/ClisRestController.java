@@ -1,136 +1,126 @@
 package com.ircnet.service.clis.web.controller;
 
 import com.ircnet.service.clis.ChannelData;
+import com.ircnet.service.clis.ClisProperties;
 import com.ircnet.service.clis.constant.FilterBy;
 import com.ircnet.service.clis.constant.MatchType;
 import com.ircnet.service.clis.constant.SortBy;
 import com.ircnet.service.clis.constant.SortOrder;
+import com.ircnet.service.clis.service.ChannelSearchResult;
 import com.ircnet.service.clis.service.ChannelService;
 import com.ircnet.service.clis.web.datatables.*;
 import com.ircnet.service.clis.web.dto.ChannelDTO;
-import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Locale;
 
-/**
- * REST controller.
- */
 @RestController
-@Slf4j
+@CrossOrigin(origins = "*")
 public class ClisRestController {
     private final ChannelService channelService;
+    private final ClisProperties properties;
 
-    public ClisRestController(ChannelService channelService) {
-      this.channelService = channelService;
+    public ClisRestController(ChannelService channelService, ClisProperties properties) {
+        this.channelService = channelService;
+        this.properties = properties;
     }
 
-    /**
-     *  Finds channels by given criteria.
-     *
-     * @return JSON response containing a list of channels and some meta data
-     */
-    @RequestMapping(value = "/", method = RequestMethod.POST)
-    @CrossOrigin(origins = "*")
-    public DTResponse postList(@RequestBody DTRequest input) {
-      String channelFilter = null;
-      String topicFilter = null;
-      SortBy sortBy = SortBy.NAME;
-      SortOrder sortOrder = SortOrder.ASC;
-
-      try {
-        Order order = input.getOrder().get(0);
-        Integer orderColumn = order.getColumn();
-
-        if (orderColumn != null) {
-          Column column = input.getColumns().get(orderColumn);
-
-          if (column != null) {
-            sortBy = SortBy.valueOf(StringUtils.upperCase(column.getData()));
-            sortOrder = SortOrder.valueOf(StringUtils.upperCase(input.getOrder().get(0).getDir()));
-          }
+    @PostMapping("/")
+    public DTResponse<ChannelDTO> postList(@RequestBody DTRequest input) {
+        int start = input.getStart() == null ? 0 : input.getStart();
+        int length = input.getLength() == null ? 10 : input.getLength();
+        if (start < 0 || length < -1) {
+            throw badRequest("Invalid start or length");
         }
-      }
-      catch (Exception e) {
-        log.debug("Could not parse sort attributes", e);
-      }
 
-      String searchTerm = null;
-
-      // global search
-      if (input.getSearch() != null && !StringUtils.isBlank(input.getSearch().getValue())) {
-        searchTerm = input.getSearch().getValue();
-      }
-
-      // column specific search
-      for (Column column : input.getColumns()) {
-        Search search = column.getSearch();
-
-        if (search != null && !StringUtils.isBlank(search.getValue())) {
-          if (column.getData().equalsIgnoreCase(FilterBy.NAME.name())) {
-            channelFilter = search.getValue();
-          }
-
-          else if (column.getData().equalsIgnoreCase(FilterBy.TOPIC.name())) {
-            topicFilter = search.getValue();
-          }
+        SortBy sortBy = SortBy.NAME;
+        SortOrder sortOrder = SortOrder.ASC;
+        List<Column> columns = input.getColumns() == null ? List.of() : input.getColumns();
+        if (input.getOrder() != null && !input.getOrder().isEmpty()) {
+            Order order = input.getOrder().get(0);
+            if (order != null && order.getColumn() != null
+                    && order.getColumn() >= 0 && order.getColumn() < columns.size()) {
+                Column column = columns.get(order.getColumn());
+                if (column != null && !Boolean.FALSE.equals(column.getOrderable())) {
+                    sortBy = parseEnum(SortBy.class, column.getData(), SortBy.NAME);
+                    sortOrder = parseEnum(SortOrder.class, order.getDir(), SortOrder.ASC);
+                }
+            }
         }
-      }
 
-      Collection<ChannelData> channels = channelService.find(searchTerm, channelFilter, MatchType.CONTAINS, topicFilter, null, null, sortBy, sortOrder);
-      List<ChannelData> sublist = new ArrayList<>(channels).subList(input.getStart(), Math.min(input.getStart() + channels.size() - input.getStart(), input.getStart() + input.getLength()));
-      List<ChannelDTO> channelDTOs = sublist.stream().map(e -> new ChannelDTO(e)).collect(Collectors.toList());
-      return new DTResponse<>(input.getDraw(), channels.size(), channels.size(), channelDTOs);
+        String searchTerm = input.getSearch() == null ? null : input.getSearch().getValue();
+        String channelFilter = null;
+        String topicFilter = null;
+        for (Column column : columns) {
+            if (column == null || Boolean.FALSE.equals(column.getSearchable()) || column.getSearch() == null) {
+                continue;
+            }
+            if (FilterBy.NAME.name().equalsIgnoreCase(column.getData())) {
+                channelFilter = column.getSearch().getValue();
+            } else if (FilterBy.TOPIC.name().equalsIgnoreCase(column.getData())) {
+                topicFilter = column.getSearch().getValue();
+            }
+        }
+
+        ChannelSearchResult result = channelService.search(searchTerm, channelFilter,
+            MatchType.CONTAINS, topicFilter, null, null, sortBy, sortOrder);
+        return response(input.getDraw() == null ? 0 : input.getDraw(), result, start, length);
     }
 
-  /**
-   *  Finds channels by given criteria.
-   *
-   * @param channelFilter Channel mask (mandatory). Supports wildcards '*' and '?'. Examples: #*irc*, #?, *
-   * @param topicFilter Topic of the channel must contain this text (optional). Wildcards are not supported.
-   * @param minUsersFilter Minimum users (optional)
-   * @param maxUsersFilter Maximum users (optional)
-   * @param start Paging first record indicator. This is the start point in the current data set (0 index based - i.e. 0 is the first record).
-   * @param size Maximum number of channels to return
-   * @param sortByParam Sort entries by this attribute (optional). Allowed values: "name" and "userCount"
-   * @param sortOrderParam Defines the sort order (optional). Allowed values: "asc" and "desc"
-   *
-   * @return A list of channels
-   */
-  @RequestMapping(value = "/", method = RequestMethod.GET)
-  @CrossOrigin(origins = "*")
-  public DTResponse getList(@RequestParam(name = "name", required = false) String channelFilter,
-                                         @RequestParam(name = "topic", required = false) String topicFilter,
-                                         @RequestParam(name = "min", required = false) Integer minUsersFilter,
-                                         @RequestParam(name = "max", required = false) Integer maxUsersFilter,
-                                         @RequestParam(name = "start", required = false, defaultValue = "0") Integer start,
-                                         @RequestParam(name = "size", required = false) Integer size,
-                                         @RequestParam(name = "sortby", required = false) String sortByParam,
-                                         @RequestParam(name = "order", required = false) String sortOrderParam) {
-    SortBy sortBy = null;
-    SortOrder sortOrder = null;
+    @GetMapping("/")
+    public DTResponse<ChannelDTO> getList(
+            @RequestParam(name = "name", required = false) String channelFilter,
+            @RequestParam(name = "topic", required = false) String topicFilter,
+            @RequestParam(name = "min", required = false) Integer minUsers,
+            @RequestParam(name = "max", required = false) Integer maxUsers,
+            @RequestParam(name = "start", defaultValue = "0") int start,
+            @RequestParam(name = "size", required = false) Integer size,
+            @RequestParam(name = "sortby", required = false) String sortByParam,
+            @RequestParam(name = "order", required = false) String sortOrderParam) {
+        if (start < 0 || (size != null && size < 0)) {
+            throw badRequest("Invalid start or size");
+        }
+        if ((minUsers != null && minUsers < 0) || (maxUsers != null && maxUsers < 0)
+                || (minUsers != null && maxUsers != null && minUsers > maxUsers)) {
+            throw badRequest("Invalid user count range");
+        }
 
-    try {
-      sortBy = SortBy.valueOf(StringUtils.upperCase(sortByParam));
-      sortOrder = SortOrder.valueOf(StringUtils.upperCase(sortOrderParam));
-    }
-    catch (Exception e) {
-      log.debug("Could not parse sort attributes", e);
+        ChannelSearchResult result = channelService.search(null, channelFilter, MatchType.REG_EXP,
+            topicFilter, minUsers, maxUsers,
+            parseEnum(SortBy.class, sortByParam, SortBy.NAME),
+            parseEnum(SortOrder.class, sortOrderParam, SortOrder.ASC));
+        return response(0, result, start, size == null ? -1 : size);
     }
 
-    Collection<ChannelData> channels = channelService.find(null, channelFilter, MatchType.REG_EXP, topicFilter, minUsersFilter, maxUsersFilter, sortBy, sortOrder);
+    private DTResponse<ChannelDTO> response(int draw, ChannelSearchResult result, int start, int length) {
+        List<ChannelData> channels = result.channels();
+        int limit = length == -1 ? channels.size() : length;
+        int configuredLimit = properties.getRest().getMaxResults();
+        if (configuredLimit > 0) {
+            limit = Math.min(configuredLimit, limit);
+        }
 
-    if(size == null) {
-      size = channels.size();
+        int from = Math.min(start, channels.size());
+        int to = (int) Math.min(channels.size(), (long) from + limit);
+        List<ChannelDTO> page = channels.subList(from, to).stream().map(ChannelDTO::new).toList();
+        return new DTResponse<>(draw, result.recordsTotal(), result.recordsFiltered(), page);
     }
 
-    List<ChannelData> sublist = new ArrayList<>(channels).subList(start, Math.min(start + channels.size() - start, start + size));
-    List<ChannelDTO> channelDTOs = sublist.stream().map(e -> new ChannelDTO(e)).collect(Collectors.toList());
+    private static <E extends Enum<E>> E parseEnum(Class<E> type, String value, E fallback) {
+        if (value != null) {
+            try {
+                return Enum.valueOf(type, value.toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ignored) {
+                // Preserve the default for unsupported sort columns or directions.
+            }
+        }
+        return fallback;
+    }
 
-    return new DTResponse<>(0, channels.size(), channelDTOs.size(), channelDTOs);
-  }
+    private static ResponseStatusException badRequest(String message) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    }
 }

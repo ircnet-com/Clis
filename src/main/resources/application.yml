@@ -35,6 +35,9 @@ service:
     file: channels.json
     # Interval for saving channels in milliseconds (default: every hour)
     interval: 3600000
+  rest:
+    # Optional cap on each REST response; 0 means no cap
+    max-results: 0
   cache:
     # Empty channels will be removed after this time in milliseconds (default: 8 hours)
     # Note: channels may get empty during netsplit

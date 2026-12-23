@@ -7,6 +7,7 @@ import com.ircnet.service.clis.constant.MatchType;
 import com.ircnet.service.clis.constant.SortBy;
 import com.ircnet.service.clis.constant.SortOrder;
 import com.ircnet.service.clis.service.ChannelService;
+import com.ircnet.service.clis.service.ChannelSearchResult;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOCase;
 import org.apache.commons.lang3.StringUtils;
@@ -18,7 +19,6 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -121,44 +121,35 @@ public class ChannelServiceImpl implements ChannelService {
     }
 
     @Override
-    public Collection<ChannelData> find(String globalFilter, String channelFilter, MatchType chanFilterMatchType,
+    public ChannelSearchResult search(String globalFilter, String channelFilter, MatchType chanFilterMatchType,
                                         String topicFilter, Integer minUsers, Integer maxUsers, SortBy sortBy,
                                         SortOrder sortOrder) {
         long searchGeneration = generation;
         if (!ready) {
-            return List.of();
+            return new ChannelSearchResult(0, List.of());
         }
 
         LOGGER.debug("Filtering channels for query: globalFilter={} channelFilter={} topic={} minUsers={} maxUsers={} sortBy={} sortOrder={}",
             globalFilter, channelFilter, topicFilter, minUsers, maxUsers, sortBy, sortOrder);
         Instant start = Instant.now();
 
-        // Copy immutable values before filtering and sorting.
-        Stream<Map.Entry<String, ChannelData>> stream = new HashMap<>(channelMap).entrySet().stream();
-
-        /*
-         * Remove channels which have no users.
-         * These channels are stored only to keep the topic.
-         */
-        stream = stream.filter(e -> e.getValue().getUserCount() > 0);
-
-        /*
-         * Remove secret and private channels.
-         * These channels are also stored only to keep the topic.
-         */
-        stream = stream
-            .filter(e -> e.getValue().getModes() != null
-                && e.getValue().getModes().indexOf('s') == -1 && e.getValue().getModes().indexOf('p') == -1);
+        // Counts, filtering and sorting all use this snapshot of public channels.
+        List<ChannelData> visible = new ArrayList<>(channelMap.values()).stream()
+            .filter(data -> data.getUserCount() > 0)
+            .filter(data -> data.getModes() != null
+                && data.getModes().indexOf('s') == -1 && data.getModes().indexOf('p') == -1)
+            .toList();
+        Stream<ChannelData> stream = visible.stream();
 
         /*
          * Apply user count filters (optional).
          */
         if(minUsers != null) {
-            stream = stream.filter(e -> e.getValue().getUserCount() >= minUsers);
+            stream = stream.filter(e -> e.getUserCount() >= minUsers);
         }
 
         if(maxUsers != null) {
-            stream = stream.filter(e -> e.getValue().getUserCount() <= maxUsers);
+            stream = stream.filter(e -> e.getUserCount() <= maxUsers);
         }
 
         /*
@@ -166,8 +157,8 @@ public class ChannelServiceImpl implements ChannelService {
          */
         if(!StringUtils.isBlank(globalFilter)) {
             stream = stream
-                .filter(e -> (ChannelName.key(e.getValue().getName()).contains(ChannelName.key(globalFilter)))
-                    || (e.getValue().getTopic() != null && StringUtils.containsIgnoreCase(e.getValue().getTopic(), globalFilter)));
+                .filter(e -> (ChannelName.key(e.getName()).contains(ChannelName.key(globalFilter)))
+                    || (e.getTopic() != null && StringUtils.containsIgnoreCase(e.getTopic(), globalFilter)));
         }
 
         /*
@@ -175,11 +166,11 @@ public class ChannelServiceImpl implements ChannelService {
          */
         if(!StringUtils.isBlank(channelFilter)) {
             if(chanFilterMatchType == MatchType.REG_EXP) {
-                stream = stream.filter(e -> FilenameUtils.wildcardMatch(ChannelName.key(e.getValue().getName()),
+                stream = stream.filter(e -> FilenameUtils.wildcardMatch(ChannelName.key(e.getName()),
                     ChannelName.key(channelFilter), IOCase.SENSITIVE));
             }
             else {
-                stream = stream.filter(e -> ChannelName.key(e.getValue().getName()).contains(ChannelName.key(channelFilter)));
+                stream = stream.filter(e -> ChannelName.key(e.getName()).contains(ChannelName.key(channelFilter)));
             }
         }
 
@@ -187,11 +178,9 @@ public class ChannelServiceImpl implements ChannelService {
          * Apply topic filter.
          */
         if(!StringUtils.isBlank(topicFilter)) {
-            stream = stream.filter(e -> e.getValue().getTopic() != null
-                && StringUtils.containsIgnoreCase(e.getValue().getTopic(), topicFilter));
+            stream = stream.filter(e -> e.getTopic() != null
+                && StringUtils.containsIgnoreCase(e.getTopic(), topicFilter));
         }
-
-        Stream<ChannelData> channelDataStream = stream.map(e -> e.getValue());
 
         /*
          * Sorting.
@@ -204,7 +193,7 @@ public class ChannelServiceImpl implements ChannelService {
 
         switch (sortBy) {
             case USERCOUNT:
-                comparator = Comparator.comparing(ChannelData::getUserCount);
+                comparator = Comparator.comparingInt(ChannelData::getUserCount);
                 break;
 
             case NAME:
@@ -217,14 +206,14 @@ public class ChannelServiceImpl implements ChannelService {
             comparator = comparator.reversed();
         }
 
-        channelDataStream = channelDataStream.sorted(comparator);
-
-        List<ChannelData> channelList = channelDataStream.collect(Collectors.toList());
+        List<ChannelData> channelList = stream.sorted(comparator.thenComparing(ChannelData::getName)).toList();
 
         Instant finish = Instant.now();
         long timeElapsed = Duration.between(start, finish).toMillis();
         LOGGER.debug("Found {} channels in {} seconds", channelList.size(), timeElapsed / 1000.0);
-        return ready && generation == searchGeneration ? channelList : List.of();
+        return ready && generation == searchGeneration
+            ? new ChannelSearchResult(visible.size(), channelList)
+            : new ChannelSearchResult(0, List.of());
     }
 
     @Override

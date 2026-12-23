@@ -14,6 +14,7 @@ public class ClisProperties extends ServiceConfigurationModel {
     private SQuery squery;
     private Persistence persistence;
     private Cache cache;
+    private Rest rest = new Rest();
 
     @Data
     @EqualsAndHashCode(callSuper = true)
@@ -30,6 +31,12 @@ public class ClisProperties extends ServiceConfigurationModel {
     public static class Persistence {
         private String file = "channels.json";
         private long interval = 3600000;
+    }
+
+    @Data
+    public static class Rest {
+        /** Zero retains the existing unlimited REST response size. */
+        private int maxResults;
     }
 
     @Data

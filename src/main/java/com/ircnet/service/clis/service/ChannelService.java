@@ -62,7 +62,16 @@ public interface ChannelService {
    *
    * @return A list of channels, may be empty, never null
    */
-  Collection<ChannelData> find(String globalFilter, String channelFilter, MatchType chanFilterMatchType, String topicFilter, Integer minUsers, Integer maxUsers, SortBy sortBy, SortOrder sortOrder);
+  default Collection<ChannelData> find(String globalFilter, String channelFilter,
+                                      MatchType chanFilterMatchType, String topicFilter,
+                                      Integer minUsers, Integer maxUsers, SortBy sortBy, SortOrder sortOrder) {
+    return search(globalFilter, channelFilter, chanFilterMatchType, topicFilter,
+        minUsers, maxUsers, sortBy, sortOrder).channels();
+  }
+
+  ChannelSearchResult search(String globalFilter, String channelFilter, MatchType chanFilterMatchType,
+                             String topicFilter, Integer minUsers, Integer maxUsers,
+                             SortBy sortBy, SortOrder sortOrder);
 
   /**
    * Checks if a channel is obsolete.
