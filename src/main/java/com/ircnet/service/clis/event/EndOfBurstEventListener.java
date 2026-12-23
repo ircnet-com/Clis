@@ -10,6 +10,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+import org.springframework.scheduling.TaskScheduler;
+
+import java.time.Instant;
 
 import java.util.Map;
 
@@ -25,15 +28,18 @@ public class EndOfBurstEventListener extends AbstractEventListener<EndOfBurstEve
     private final Map<String, ChannelData> channelMap;
     private final PersistenceService persistenceService;
     private final ChannelService channelService;
+    private final TaskScheduler taskScheduler;
 
     public EndOfBurstEventListener(SingletonIRCConnectionService ircConnectionService,
                                    @Qualifier("channelMap") Map<String, ChannelData> channelMap,
                                    PersistenceService persistenceService,
-                                   ChannelService channelService) {
+                                   ChannelService channelService,
+                                   TaskScheduler taskScheduler) {
         super(ircConnectionService);
         this.channelMap = channelMap;
         this.persistenceService = persistenceService;
         this.channelService = channelService;
+        this.taskScheduler = taskScheduler;
     }
 
     @Override
@@ -47,7 +53,7 @@ public class EndOfBurstEventListener extends AbstractEventListener<EndOfBurstEve
         }
 
         if (channelService.completeBurst()) {
-            persistenceService.saveChannels();
+            taskScheduler.schedule(persistenceService::saveChannels, Instant.now());
         }
     }
 }
