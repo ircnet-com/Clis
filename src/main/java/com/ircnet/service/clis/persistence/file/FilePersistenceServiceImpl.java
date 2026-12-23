@@ -4,6 +4,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import com.ircnet.service.clis.ChannelData;
+import com.ircnet.service.clis.ChannelName;
 import com.ircnet.service.clis.ClisProperties;
 import com.ircnet.service.clis.persistence.PersistenceService;
 import com.ircnet.service.clis.service.ChannelService;
@@ -90,7 +91,7 @@ public class FilePersistenceServiceImpl implements PersistenceService {
       return;
     }
 
-    channels.stream().filter(e -> !channelService.isObsoleteChannel(e)).forEach(e -> channelMap.put(e.getName(), e));
+    channels.stream().filter(e -> !channelService.isObsoleteChannel(e)).forEach(e -> channelMap.put(ChannelName.key(e.getName()), e));
     log.info("Loaded {} channels from {}", channelMap.size(), fileName);
   }
 }

@@ -1,6 +1,7 @@
 package com.ircnet.service.clis.service.impl;
 
 import com.ircnet.service.clis.ChannelData;
+import com.ircnet.service.clis.ChannelName;
 import com.ircnet.service.clis.ClisProperties;
 import com.ircnet.service.clis.constant.MatchType;
 import com.ircnet.service.clis.constant.SortBy;
@@ -38,19 +39,19 @@ public class ChannelServiceImpl implements ChannelService {
 
     @Override
     public void updateOrInsert(String name, int userCount) {
-        channelMap.compute(name, (key, data) ->
+        channelMap.compute(ChannelName.key(name), (key, data) ->
             (data == null ? new ChannelData(name) : data).withUserCount(userCount, new Date()));
     }
 
     @Override
     public void updateModes(String name, String modes) {
-        channelMap.compute(name, (key, data) ->
+        channelMap.compute(ChannelName.key(name), (key, data) ->
             (data == null ? new ChannelData(name) : data).withModes(modes, new Date()));
     }
 
     @Override
     public void updateTopic(String name, String topic, String from) {
-        channelMap.compute(name, (key, data) ->
+        channelMap.compute(ChannelName.key(name), (key, data) ->
             (data == null ? new ChannelData(name) : data).withTopic(topic, from, new Date()));
     }
 
@@ -95,7 +96,7 @@ public class ChannelServiceImpl implements ChannelService {
          */
         if(!StringUtils.isBlank(globalFilter)) {
             stream = stream
-                .filter(e -> (StringUtils.containsIgnoreCase(e.getValue().getName(), globalFilter))
+                .filter(e -> (ChannelName.key(e.getValue().getName()).contains(ChannelName.key(globalFilter)))
                     || (e.getValue().getTopic() != null && StringUtils.containsIgnoreCase(e.getValue().getTopic(), globalFilter)));
         }
 
@@ -104,10 +105,11 @@ public class ChannelServiceImpl implements ChannelService {
          */
         if(!StringUtils.isBlank(channelFilter)) {
             if(chanFilterMatchType == MatchType.REG_EXP) {
-                stream = stream.filter(e -> FilenameUtils.wildcardMatch(e.getValue().getName(), channelFilter, IOCase.INSENSITIVE));
+                stream = stream.filter(e -> FilenameUtils.wildcardMatch(ChannelName.key(e.getValue().getName()),
+                    ChannelName.key(channelFilter), IOCase.SENSITIVE));
             }
             else {
-                stream = stream.filter(e -> StringUtils.containsIgnoreCase(e.getValue().getName(), channelFilter));
+                stream = stream.filter(e -> ChannelName.key(e.getValue().getName()).contains(ChannelName.key(channelFilter)));
             }
         }
 
