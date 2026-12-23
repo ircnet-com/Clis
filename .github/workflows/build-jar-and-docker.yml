@@ -89,7 +89,8 @@ jobs:
           git checkout -b latest-jar
           git add .
           git commit -m "Update latest JAR for ${GITHUB_SHA}"
-          git push --force origin latest-jar
+          git -C ../Clis fetch ../latest-jar latest-jar
+          git -C ../Clis push --force origin FETCH_HEAD:refs/heads/latest-jar
 
   docker:
     runs-on: ubuntu-latest
