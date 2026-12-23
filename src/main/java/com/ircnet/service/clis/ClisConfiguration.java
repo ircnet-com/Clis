@@ -4,12 +4,8 @@ import com.ircnet.library.service.AppVersionProvider;
 import com.ircnet.library.service.connection.IRCServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.converter.HttpMessageConverter;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.scheduling.annotation.EnableScheduling;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurationSupport;
 
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -18,8 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Configuration
 @EnableScheduling
-//@ComponentScan(basePackages = {"com.ircnet.library.common", "com.ircnet.library.service"})
-public class ClisConfiguration extends WebMvcConfigurationSupport {
+public class ClisConfiguration {
     @Bean
     public AppVersionProvider appVersionProvider(GitRevision gitRevision) {
         return () -> String.format("%s (%s)", Constants.VERSION, gitRevision.display());
@@ -31,26 +26,13 @@ public class ClisConfiguration extends WebMvcConfigurationSupport {
     }
 
     /**
-     * Creates a new map containing SQUERY commands.
+     * Creates the shared channel map.
      *
-     * @return A map containing SQUERY commands
+     * @return A map containing immutable channel snapshots
      */
     @Bean
     public Map<String, ChannelData> channelMap() {
         return new ConcurrentHashMap<>();
     }
 
-    /**
-     * Pretty print for JSON.
-     *
-     */
-    @Override
-    protected void extendMessageConverters(List<HttpMessageConverter<?>> converters) {
-        for (HttpMessageConverter<?> converter : converters) {
-            if (converter instanceof MappingJackson2HttpMessageConverter) {
-                MappingJackson2HttpMessageConverter jacksonConverter = (MappingJackson2HttpMessageConverter) converter;
-                jacksonConverter.setPrettyPrint(true);
-            }
-        }
-    }
 }

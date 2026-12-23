@@ -42,3 +42,8 @@ service:
     # Empty channels will be removed after this time in milliseconds (default: 8 hours)
     # Note: channels may get empty during netsplit
     empty-channel-max-age: 28800000
+
+spring:
+  jackson:
+    serialization:
+      indent-output: true
