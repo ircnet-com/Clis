@@ -53,11 +53,10 @@ public class ChannelServiceImpl implements ChannelService {
     @Override
     public void updateTopic(String name, String topic, String from) {
         ChannelData channelData = channelMap.computeIfAbsent(name, ChannelData::new);
-        channelData.setTopic(topic);
-
-        if(!(from == null && channelData.getTopic().equals(topic))) {
+        if (from != null || !Objects.equals(channelData.getTopic(), topic)) {
             channelData.setTopicFrom(from);
         }
+        channelData.setTopic(topic);
 
         channelData.setModificationDate(new Date());
     }
