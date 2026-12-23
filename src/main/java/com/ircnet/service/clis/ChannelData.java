@@ -1,54 +1,64 @@
 package com.ircnet.service.clis;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import lombok.Data;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.Getter;
 
 import java.util.Date;
+import java.util.Objects;
 
 /**
- * Contains channel information.
+ * An immutable snapshot of a channel.
  */
-@Data
+@Getter
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public class ChannelData {
-  /**
-   * Name of the channel.
-   */
-  private String name;
-
-  /**
-   * Topic of the channel. May be null.
-   */
-  private String topic;
-
-  /**
-   * Author of the topic. May be null.
-   */
-  private String topicFrom;
-
-  /**
-   * Modes of the channel. Starts with '+'.
-   */
-  private String modes;
-
-  /**
-   * User count of the channel.
-   * The value is 0, if the channel is only stored to keep the topic.
-   */
-  private int userCount;
-
-  /**
-   * Modification date.
-   * Used to remove obsolete channels.
-   */
-  private Date modificationDate;
-
-  public ChannelData() {
-    this.modes = "+";
-  }
+public final class ChannelData {
+  private final String name;
+  private final String topic;
+  private final String topicFrom;
+  private final String modes;
+  private final int userCount;
+  private final Date modificationDate;
 
   public ChannelData(String name) {
-    this();
-    this.name = name;
+    this(name, null, null, "+", 0, null);
+  }
+
+  // A cache entry is not a live channel until the server supplies a user count.
+  @JsonCreator
+  public ChannelData(@JsonProperty("name") String name,
+                     @JsonProperty("topic") String topic,
+                     @JsonProperty("topicFrom") String topicFrom,
+                     @JsonProperty("modes") String modes,
+                     @JsonProperty("modificationDate") Date modificationDate) {
+    this(name, topic, topicFrom, modes, 0, modificationDate);
+  }
+
+  private ChannelData(String name, String topic, String topicFrom, String modes,
+                      int userCount, Date modificationDate) {
+    this.name = Objects.requireNonNull(name, "name");
+    this.topic = topic;
+    this.topicFrom = topicFrom;
+    this.modes = modes;
+    this.userCount = userCount;
+    this.modificationDate = modificationDate == null ? null : new Date(modificationDate.getTime());
+  }
+
+  public Date getModificationDate() {
+    return modificationDate == null ? null : new Date(modificationDate.getTime());
+  }
+
+  public ChannelData withUserCount(int userCount, Date now) {
+    return new ChannelData(name, topic, topicFrom, modes, userCount, now);
+  }
+
+  public ChannelData withModes(String modes, Date now) {
+    return new ChannelData(name, topic, topicFrom, modes, userCount, now);
+  }
+
+  public ChannelData withTopic(String topic, String from, Date now) {
+    String author = from != null || !Objects.equals(this.topic, topic) ? from : topicFrom;
+    return new ChannelData(name, topic, author, modes, userCount, now);
   }
 }

@@ -38,27 +38,20 @@ public class ChannelServiceImpl implements ChannelService {
 
     @Override
     public void updateOrInsert(String name, int userCount) {
-        ChannelData channelData = channelMap.computeIfAbsent(name, ChannelData::new);
-        channelData.setUserCount(userCount);
-        channelData.setModificationDate(new Date());
+        channelMap.compute(name, (key, data) ->
+            (data == null ? new ChannelData(name) : data).withUserCount(userCount, new Date()));
     }
 
     @Override
     public void updateModes(String name, String modes) {
-        ChannelData channelData = channelMap.computeIfAbsent(name, ChannelData::new);
-        channelData.setModes(modes);
-        channelData.setModificationDate(new Date());
+        channelMap.compute(name, (key, data) ->
+            (data == null ? new ChannelData(name) : data).withModes(modes, new Date()));
     }
 
     @Override
     public void updateTopic(String name, String topic, String from) {
-        ChannelData channelData = channelMap.computeIfAbsent(name, ChannelData::new);
-        if (from != null || !Objects.equals(channelData.getTopic(), topic)) {
-            channelData.setTopicFrom(from);
-        }
-        channelData.setTopic(topic);
-
-        channelData.setModificationDate(new Date());
+        channelMap.compute(name, (key, data) ->
+            (data == null ? new ChannelData(name) : data).withTopic(topic, from, new Date()));
     }
 
     @Override
@@ -69,7 +62,8 @@ public class ChannelServiceImpl implements ChannelService {
             globalFilter, channelFilter, topicFilter, minUsers, maxUsers, sortBy, sortOrder);
         Instant start = Instant.now();
 
-        Stream<Map.Entry<String, ChannelData>> stream = channelMap.entrySet().stream();
+        // Copy immutable values before filtering and sorting.
+        Stream<Map.Entry<String, ChannelData>> stream = new HashMap<>(channelMap).entrySet().stream();
 
         /*
          * Remove channels which have no users.

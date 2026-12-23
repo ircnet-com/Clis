@@ -7,7 +7,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.util.Iterator;
 import java.util.Map;
 
 /**
@@ -41,15 +40,12 @@ public class ScheduledTasks {
    */
   @Scheduled(fixedRate = 600000)
   public void cleanUpTask() {
-    Iterator<Map.Entry<String, ChannelData>> iterator = channelMap.entrySet().iterator();
-
-    while(iterator.hasNext()) {
-      Map.Entry<String, ChannelData> entry = iterator.next();
-
-      if(channelService.isObsoleteChannel(entry.getValue())) {
-        log.debug("Removed obsolete channel {}", entry.getKey());
-        iterator.remove();
+    channelMap.keySet().forEach(key -> channelMap.computeIfPresent(key, (name, data) -> {
+      if (channelService.isObsoleteChannel(data)) {
+        log.debug("Removed obsolete channel {}", name);
+        return null;
       }
-    }
+      return data;
+    }));
   }
 }
