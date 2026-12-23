@@ -5,6 +5,7 @@ import com.ircnet.library.common.event.AbstractEventListener;
 import com.ircnet.library.service.event.EndOfBurstEvent;
 import com.ircnet.service.clis.ChannelData;
 import com.ircnet.service.clis.persistence.PersistenceService;
+import com.ircnet.service.clis.service.ChannelService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.annotation.Order;
@@ -23,13 +24,16 @@ import java.util.Map;
 public class EndOfBurstEventListener extends AbstractEventListener<EndOfBurstEvent, SingletonIRCConnectionService> {
     private final Map<String, ChannelData> channelMap;
     private final PersistenceService persistenceService;
+    private final ChannelService channelService;
 
     public EndOfBurstEventListener(SingletonIRCConnectionService ircConnectionService,
                                    @Qualifier("channelMap") Map<String, ChannelData> channelMap,
-                                   PersistenceService persistenceService) {
+                                   PersistenceService persistenceService,
+                                   ChannelService channelService) {
         super(ircConnectionService);
         this.channelMap = channelMap;
         this.persistenceService = persistenceService;
+        this.channelService = channelService;
     }
 
     @Override
@@ -42,6 +46,8 @@ public class EndOfBurstEventListener extends AbstractEventListener<EndOfBurstEve
             log.info("Parsed burst. Currently {} channels.", channelMap.size());
         }
 
-        persistenceService.saveChannels();
+        if (channelService.completeBurst()) {
+            persistenceService.saveChannels();
+        }
     }
 }

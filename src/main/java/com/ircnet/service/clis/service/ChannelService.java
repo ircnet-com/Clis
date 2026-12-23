@@ -11,6 +11,17 @@ import java.util.Collection;
  * Finds and updates channels which are stored in memory.
  */
 public interface ChannelService {
+  /** Start an authoritative channel burst after SERVSET has been accepted. */
+  void beginBurst();
+
+  /** Publish the channel list after the burst completes. */
+  boolean completeBurst();
+
+  /** Invalidate live counts while retaining recently cached topics. */
+  void disconnected();
+
+  boolean isReady();
+
   /**
    * If the channel does not exist already, the channel and the user count will be inserted.
    * If the channel exists already, the user count will be updated.

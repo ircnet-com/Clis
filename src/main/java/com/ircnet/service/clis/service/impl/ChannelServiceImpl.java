@@ -31,6 +31,12 @@ public class ChannelServiceImpl implements ChannelService {
     private final Map<String, ChannelData> channelMap;
     private final ClisProperties properties;
 
+    // IRC events are dispatched serially by the connection thread.
+    private volatile boolean ready;
+    private volatile long generation;
+    private boolean burstExpected;
+    private final Set<String> burstTopics = new HashSet<>();
+
     public ChannelServiceImpl(@Qualifier("channelMap") Map<String, ChannelData> channelMap,
                               ClisProperties properties) {
         this.channelMap = channelMap;
@@ -38,9 +44,64 @@ public class ChannelServiceImpl implements ChannelService {
     }
 
     @Override
+    public void beginBurst() {
+        disconnected();
+        burstExpected = true;
+    }
+
+    @Override
+    public boolean completeBurst() {
+        if (!burstExpected) {
+            return false;
+        }
+
+        // ircd sends TOPIC only for non-empty topics. A live channel without a
+        // TOPIC in this authoritative burst no longer has the cached topic.
+        Date now = new Date();
+        channelMap.keySet().forEach(key -> channelMap.computeIfPresent(key, (name, data) ->
+            data.getUserCount() > 0 && !burstTopics.contains(key)
+                ? data.withTopic(null, null, now) : data));
+        burstTopics.clear();
+        burstExpected = false;
+        generation++;
+        ready = true;
+        return true;
+    }
+
+    @Override
+    public void disconnected() {
+        ready = false;
+        generation++;
+        burstExpected = false;
+        burstTopics.clear();
+
+        Date now = new Date();
+        channelMap.keySet().forEach(key -> channelMap.computeIfPresent(key, (name, data) ->
+            data.getUserCount() > 0 ? data.withUserCount(0, now) : data));
+    }
+
+    @Override
+    public boolean isReady() {
+        return ready;
+    }
+
+    @Override
     public void updateOrInsert(String name, int userCount) {
-        channelMap.compute(ChannelName.key(name), (key, data) ->
-            (data == null ? new ChannelData(name) : data).withUserCount(userCount, new Date()));
+        channelMap.compute(ChannelName.key(name), (key, data) -> {
+            Date now = new Date();
+            ChannelData current = data == null ? new ChannelData(name) : data;
+            // ircd sends CHANNEL followed by a full MODE for every live channel
+            // during the initial burst. Do not trust cached modes until it does.
+            if (burstExpected && current.getUserCount() == 0 && userCount > 0) {
+                current = current.withModes(null, now);
+            } else if (ready && current.getUserCount() == 0 && userCount > 0
+                    && current.getModes() == null) {
+                // In live operation, a newly created mode-less channel may not
+                // receive any MODE event. Its initial state is "+".
+                current = current.withModes("+", now);
+            }
+            return current.withUserCount(userCount, now);
+        });
     }
 
     @Override
@@ -51,7 +112,11 @@ public class ChannelServiceImpl implements ChannelService {
 
     @Override
     public void updateTopic(String name, String topic, String from) {
-        channelMap.compute(ChannelName.key(name), (key, data) ->
+        String key = ChannelName.key(name);
+        if (burstExpected) {
+            burstTopics.add(key);
+        }
+        channelMap.compute(key, (mapKey, data) ->
             (data == null ? new ChannelData(name) : data).withTopic(topic, from, new Date()));
     }
 
@@ -59,6 +124,11 @@ public class ChannelServiceImpl implements ChannelService {
     public Collection<ChannelData> find(String globalFilter, String channelFilter, MatchType chanFilterMatchType,
                                         String topicFilter, Integer minUsers, Integer maxUsers, SortBy sortBy,
                                         SortOrder sortOrder) {
+        long searchGeneration = generation;
+        if (!ready) {
+            return List.of();
+        }
+
         LOGGER.debug("Filtering channels for query: globalFilter={} channelFilter={} topic={} minUsers={} maxUsers={} sortBy={} sortOrder={}",
             globalFilter, channelFilter, topicFilter, minUsers, maxUsers, sortBy, sortOrder);
         Instant start = Instant.now();
@@ -77,8 +147,8 @@ public class ChannelServiceImpl implements ChannelService {
          * These channels are also stored only to keep the topic.
          */
         stream = stream
-            .filter(e -> e.getValue().getModes() == null
-                || (e.getValue().getModes().indexOf('s') == -1 && e.getValue().getModes().indexOf('p') == -1));
+            .filter(e -> e.getValue().getModes() != null
+                && e.getValue().getModes().indexOf('s') == -1 && e.getValue().getModes().indexOf('p') == -1);
 
         /*
          * Apply user count filters (optional).
@@ -154,7 +224,7 @@ public class ChannelServiceImpl implements ChannelService {
         Instant finish = Instant.now();
         long timeElapsed = Duration.between(start, finish).toMillis();
         LOGGER.debug("Found {} channels in {} seconds", channelList.size(), timeElapsed / 1000.0);
-        return channelList;
+        return ready && generation == searchGeneration ? channelList : List.of();
     }
 
     @Override

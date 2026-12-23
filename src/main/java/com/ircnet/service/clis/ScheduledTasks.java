@@ -32,7 +32,9 @@ public class ScheduledTasks {
    */
   @Scheduled(fixedRateString = "${service.persistence.interval}")
   public void persistTask() {
-    persistenceService.saveChannels();
+    if (channelService.isReady()) {
+      persistenceService.saveChannels();
+    }
   }
 
   /**
