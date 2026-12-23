@@ -4,8 +4,16 @@ import com.ircnet.service.clis.ChannelData;
 
 import java.util.List;
 
-/** Counts and matches from the same visible channel snapshot. */
-public record ChannelSearchResult(int recordsTotal, List<ChannelData> channels) {
+/** Availability, counts and matches from the same search operation. */
+public record ChannelSearchResult(int recordsTotal, List<ChannelData> channels, boolean available) {
+    public ChannelSearchResult(int recordsTotal, List<ChannelData> channels) {
+        this(recordsTotal, channels, true);
+    }
+
+    public static ChannelSearchResult unavailable() {
+        return new ChannelSearchResult(0, List.of(), false);
+    }
+
     public ChannelSearchResult {
         channels = List.copyOf(channels);
     }

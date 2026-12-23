@@ -126,7 +126,7 @@ public class ChannelServiceImpl implements ChannelService {
                                         SortOrder sortOrder) {
         long searchGeneration = generation;
         if (!ready) {
-            return new ChannelSearchResult(0, List.of());
+            return ChannelSearchResult.unavailable();
         }
 
         LOGGER.debug("Filtering channels for query: globalFilter={} channelFilter={} topic={} minUsers={} maxUsers={} sortBy={} sortOrder={}",
@@ -213,7 +213,7 @@ public class ChannelServiceImpl implements ChannelService {
         LOGGER.debug("Found {} channels in {} seconds", channelList.size(), timeElapsed / 1000.0);
         return ready && generation == searchGeneration
             ? new ChannelSearchResult(visible.size(), channelList)
-            : new ChannelSearchResult(0, List.of());
+            : ChannelSearchResult.unavailable();
     }
 
     @Override

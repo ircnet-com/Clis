@@ -96,6 +96,10 @@ public class ClisRestController {
     }
 
     private DTResponse<ChannelDTO> response(int draw, ChannelSearchResult result, int start, int length) {
+        if (!result.available()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Channel list temporarily unavailable");
+        }
+
         List<ChannelData> channels = result.channels();
         int limit = length == -1 ? channels.size() : length;
         int configuredLimit = properties.getRest().getMaxResults();

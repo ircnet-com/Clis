@@ -7,6 +7,7 @@ import com.ircnet.library.service.squery.SQueryCommand;
 import com.ircnet.service.clis.ChannelData;
 import com.ircnet.service.clis.ClisProperties;
 import com.ircnet.service.clis.constant.MatchType;
+import com.ircnet.service.clis.service.ChannelSearchResult;
 import com.ircnet.service.clis.service.ChannelService;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
@@ -183,14 +184,20 @@ public class SQueryCommandList extends SQueryCommand<SingletonIRCConnectionServi
                 return;
             }
 
+            ChannelSearchResult result = channelService.search(null, mask, MatchType.REG_EXP,
+                topic, minUsers, maxUsers, null, null);
+            if (!result.available()) {
+                ircConnectionService.notice(nick, "Channel list temporarily unavailable. Please try again later.");
+                return;
+            }
+
             String querySummary = buildQuerySummary(minUsers, maxUsers, topic, showModes, showTopicAuthor, mask);
             ircConnectionService.notice(nick, querySummary);
 
             ircConnectionService.notice(nick, "Returning a maximum of %d channel names.", properties.getSquery().getList().getMaxResults());
 
-            Collection<ChannelData> channels = channelService.find(null, mask, MatchType.REG_EXP, topic, minUsers, maxUsers, null, null);
-            int actualResultCount = channels.size();
-            channels = channels.stream().limit(properties.getSquery().getList().getMaxResults()).toList();
+            Collection<ChannelData> channels = result.channels().stream()
+                .limit(properties.getSquery().getList().getMaxResults()).toList();
 
             for (ChannelData channel : channels) {
                 StringBuilder response = new StringBuilder();
@@ -214,7 +221,7 @@ public class SQueryCommandList extends SQueryCommand<SingletonIRCConnectionServi
                 ircConnectionService.notice(nick, response.toString());
             }
 
-            ircConnectionService.notice(nick, "Found %d visible channels.", actualResultCount);
+            ircConnectionService.notice(nick, "Found %d visible channels.", result.recordsFiltered());
         } catch (ParseException e) {
             log.debug("Failed to parse '{}' from {}", message, from, e);
             ircConnectionService.notice(nick, "Invalid LIST options. Use /SQUERY %s HELP LIST", properties.getName());
