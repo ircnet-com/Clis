@@ -98,10 +98,10 @@ public class SQueryCommandList extends SQueryCommand<SingletonIRCConnectionServi
     public void processCommand(IRCServiceConnection ircServiceConnection, User from,
                                String message, Map<String, String> tags) {
         String nick = from.getNick();
-        String[] parts = message.split(" ");
+        String[] parts = message.strip().split("\\s+");
         int errorCount = 0;
 
-        if (parts.length == 1) {
+        if (parts.length <= 1) {
             ircConnectionService.notice(nick, "You did not specify a channel mask. Use /SQUERY %s HELP LIST", properties.getName());
             return;
         }
@@ -141,6 +141,24 @@ public class SQueryCommandList extends SQueryCommand<SingletonIRCConnectionServi
                 }
             }
 
+            if (commandLine.getArgList().size() != 1) {
+                ircConnectionService.notice(nick, "Specify exactly one channel mask. Use /SQUERY %s HELP LIST", properties.getName());
+                return;
+            }
+
+            if (minUsers != null && minUsers < 0) {
+                ircConnectionService.notice(nick, "Argument of -min must not be negative.");
+                errorCount++;
+            }
+            if (maxUsers != null && maxUsers < 0) {
+                ircConnectionService.notice(nick, "Argument of -max must not be negative.");
+                errorCount++;
+            }
+            if (minUsers != null && maxUsers != null && minUsers > maxUsers) {
+                ircConnectionService.notice(nick, "The minimum user count must not exceed the maximum.");
+                errorCount++;
+            }
+
             String mask = commandLine.getArgList().get(0);
 
             if (commandLine.hasOption("show")) {
@@ -168,7 +186,7 @@ public class SQueryCommandList extends SQueryCommand<SingletonIRCConnectionServi
             String querySummary = buildQuerySummary(minUsers, maxUsers, topic, showModes, showTopicAuthor, mask);
             ircConnectionService.notice(nick, querySummary);
 
-            ircConnectionService. notice(nick, "Returning a maximum of %d channel names.", properties.getSquery().getList().getMaxResults());
+            ircConnectionService.notice(nick, "Returning a maximum of %d channel names.", properties.getSquery().getList().getMaxResults());
 
             Collection<ChannelData> channels = channelService.find(null, mask, MatchType.REG_EXP, topic, minUsers, maxUsers, null, null);
             int actualResultCount = channels.size();
@@ -199,6 +217,7 @@ public class SQueryCommandList extends SQueryCommand<SingletonIRCConnectionServi
             ircConnectionService.notice(nick, "Found %d visible channels.", actualResultCount);
         } catch (ParseException e) {
             log.debug("Failed to parse '{}' from {}", message, from, e);
+            ircConnectionService.notice(nick, "Invalid LIST options. Use /SQUERY %s HELP LIST", properties.getName());
         }
     }
 
@@ -247,7 +266,7 @@ public class SQueryCommandList extends SQueryCommand<SingletonIRCConnectionServi
     public void processHelp(IRCServiceConnection ircServiceConnection, User from, String message) {
         String nick = from.getNick();
 
-        String[] args = message.split(" ");
+        String[] args = message.strip().split("\\s+");
 
         if (args.length > 2 && args[2].equalsIgnoreCase("EXAMPLES")) {
             ircConnectionService.notice(nick, "LIST Examples:");
@@ -284,7 +303,7 @@ public class SQueryCommandList extends SQueryCommand<SingletonIRCConnectionServi
                 if (argName != null && argName.length() == 0) {
                     stringBuilder.append(' ');
                 } else {
-                    stringBuilder.append(option.hasLongOpt() ? " " : " ");
+                    stringBuilder.append(" ");
                     stringBuilder.append("<").append(argName != null ? option.getArgName() : "arg").append(">");
                 }
             }
